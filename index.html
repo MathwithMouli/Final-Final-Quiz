@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>College Quiz</title>
+<style>
+    body {
+        font-family: Arial, sans-serif;
+        background-color: #f0f8ff;
+        color: #002b5c;
+        margin: 0;
+        padding: 0;
+        position: relative;
+        min-height: 100vh;
+        overflow-x: hidden;
+    }
+
+    /* Logo background */
+    body::before {
+        content: "";
+        position: fixed;
+        top: 0; left: 0; right: 0; bottom: 0;
+        background: url('https://drive.google.com/uc?export=view&id=1I9OzklXA_AxRTWdaTxRrbowR-QojXrT9') no-repeat center center;
+        background-size: 400px;
+        opacity: 0.08;
+        z-index: -1;
+    }
+
+    /* Flash screen smooth pulse */
+    @keyframes screenFlash {
+        0% { background-color: rgba(255,0,0,0.1); }
+        50% { background-color: rgba(255,0,0,0.3); }
+        100% { background-color: rgba(255,0,0,0.1); }
+    }
+
+    body.flash-red::after {
+        content: "";
+        position: fixed;
+        top: 0; left: 0; right: 0; bottom: 0;
+        animation: screenFlash 0.5s infinite;
+        z-index: 999;
+        pointer-events: none;
+    }
+
+    /* Timer smooth pulse */
+    @keyframes timerPulse {
+        0% { color: red; }
+        50% { color: #ff6666; }
+        100% { color: red; }
+    }
+
+    .quiz-container {
+        width: 70%;
+        padding: 20px;
+        float: left;
+    }
+
+    .scoreboard {
+        width: 25%;
+        float: right;
+        background-color: #fff8dc;
+        padding: 20px;
+        border-left: 4px solid #002b5c;
+    }
+
+    .question {
+        font-size: 30px;
+        font-weight: bold;
+        margin-bottom: 20px;
+    }
+
+    .options button {
+        display: block;
+        width: 100%;
+        margin: 5px 0;
+        padding: 10px;
+        font-size: 18px;
+        border-radius: 5px;
+        border: 2px solid #002b5c;
+        background-color: white;
+        cursor: pointer;
+        transition: 0.3s;
+    }
+
+    .options button:hover {
+        background-color: #cce7ff;
+    }
+
+    .options button.correct {
+        background-color: green;
+        color: white;
+    }
+
+    .options button.wrong {
+        background-color: red;
+        color: white;
+    }
+
+    .timer {
+        font-size: 22px;
+        margin-bottom: 20px;
+        font-weight: bold;
+    }
+
+    .timer.red {
+        animation: timerPulse 1s infinite;
+    }
+
+    .team-name {
+        width: 70%;
+        font-size: 14px;
+    }
+
+    .team.active {
+        background-color: gold;
+        font-weight: bold;
+        padding: 2px 5px;
+        border-radius: 3px;
+    }
+
+    .current-team {
+        font-size: 24px;
+        font-weight: bold;
+        margin-bottom: 15px;
+    }
+
+    #showAnswerBtn, #nextBtn {
+        margin-top: 10px;
+        padding: 10px 15px;
+        font-size: 16px;
+        border-radius: 5px;
+        border: 2px solid #002b5c;
+        cursor: pointer;
+        background-color: #cce7ff;
+    }
+
+    #showAnswerBtn:hover, #nextBtn:hover {
+        background-color: #99ccff;
+    }
+</style>
+</head>
+<body>
+
+<div class="quiz-container">
+    <div>
+        <label>Set Timer (seconds): <input type="number" id="timerInput" value="30" min="5" style="width:60px;"></label>
+    </div>
+    <div class="timer">Time Left: <span id="time">30</span>s</div>
+    <div class="current-team" id="currentTeamDisplay"></div>
+    <div class="question" id="question"></div>
+    <div class="options" id="options"></div>
+    <button id="showAnswerBtn">Show Correct Answer</button>
+    <button id="nextBtn" style="display:none;">Next Question</button>
+</div>
+
+<div class="scoreboard">
+    <h2>Scoreboard</h2>
+    <div id="teams"></div>
+</div>
+
+<script>
+const csvUrl = "https://docs.google.com/spreadsheets/d/e/2PACX-1vRiqqInQm40Eo-MOFDuPOC40etCZdH3Fxnb5ZrZwJk2ziHeIVGOYyQ0xqWKNsL-vw1FxEfYzr7u18fZ/pub?output=csv";
+let questions = [];
+let currentIndex = 0;
+let correctAnswer = "";
+let timerInterval;
+let timeLeft = 30;
+let currentTeamIndex = 0;
+
+// Teams data
+let teams = [
+    { name: "Team A", score: 0 },
+    { name: "Team B", score: 0 },
+    { name: "Team C", score: 0 },
+    { name: "Team D", score: 0 },
+    { name: "Team E", score: 0 },
+    { name: "Team F", score: 0 }
+];
+
+function loadTeams() {
+    const teamDiv = document.getElementById("teams");
+    teamDiv.innerHTML = "";
+    teams.forEach((t, i) => {
+        let activeClass = (i === currentTeamIndex) ? "active" : "";
+        teamDiv.innerHTML += `
+            <div class="team ${activeClass}">
+                <input type="text" class="team-name" value="${t.name}" onchange="updateTeamName(${i}, this.value)">
+                : ${t.score} 
+                <button onclick="updateScore(${i}, 5)">+5</button> 
+                <button onclick="updateScore(${i}, -5)">-5</button>
+            </div>`;
+    });
+}
+
+function updateTeamName(index, newName) {
+    teams[index].name = newName;
+    updateCurrentTeamDisplay();
+}
+
+function updateScore(index, points) {
+    teams[index].score += points;
+    loadTeams();
+}
+
+function updateCurrentTeamDisplay() {
+    const display = document.getElementById("currentTeamDisplay");
+    display.textContent = `Current Team: ${teams[currentTeamIndex].name}`;
+}
+
+function highlightCurrentTeam() {
+    const teamDivs = document.querySelectorAll(".team");
+    teamDivs.forEach((div, i) => {
+        div.classList.toggle("active", i === currentTeamIndex);
+    });
+    updateCurrentTeamDisplay();
+}
+
+function startTimer() {
+    clearInterval(timerInterval);
+    timeLeft = parseInt(document.getElementById("timerInput").value);
+    document.getElementById("time").textContent = timeLeft;
+    document.body.classList.remove("flash-red");
+    timerInterval = setInterval(() => {
+        timeLeft--;
+        const timeEl = document.getElementById("time");
+        timeEl.textContent = timeLeft;
+
+        if (timeLeft <= 10) {
+            timeEl.parentElement.classList.add("red");
+        } else {
+            timeEl.parentElement.classList.remove("red");
+        }
+
+        if (timeLeft <= 3) {
+            document.body.classList.add("flash-red");
+        } else {
+            document.body.classList.remove("flash-red");
+        }
+
+        if (timeLeft <= 0) {
+            clearInterval(timerInterval);
+            document.body.classList.remove("flash-red");
+        }
+    }, 1000);
+}
+
+function loadQuestion() {
+    if (currentIndex >= questions.length) {
+        document.getElementById("question").textContent = "Quiz Finished!";
+        document.getElementById("options").innerHTML = "";
+        document.getElementById("nextBtn").style.display = "none";
+        document.getElementById("showAnswerBtn").style.display = "none";
+        document.getElementById("currentTeamDisplay").textContent = "";
+        return;
+    }
+
+    let q = questions[currentIndex];
+    document.getElementById("question").textContent = q[0];
+    correctAnswer = q[5];
+    const optionsDiv = document.getElementById("options");
+    optionsDiv.innerHTML = "";
+    for (let i = 1; i <= 4; i++) {
+        let btn = document.createElement("button");
+        btn.textContent = q[i];
+        btn.onclick = () => selectAnswer(btn);
+        optionsDiv.appendChild(btn);
+    }
+    document.getElementById("nextBtn").style.display = "none";
+    document.getElementById("showAnswerBtn").style.display = "inline-block";
+    startTimer();
+    highlightCurrentTeam();
+}
+
+function selectAnswer(btn) {
+    if (btn.textContent === correctAnswer) {
+        btn.classList.add("correct");
+        teams[currentTeamIndex].score += 10;
+        loadTeams();
+        document.getElementById("nextBtn").style.display = "inline-block";
+        disableAllOptions();
+    } else {
+        btn.classList.add("wrong");
+        btn.disabled = true;
+        currentTeamIndex = (currentTeamIndex + 1) % teams.length;
+        highlightCurrentTeam();
+    }
+}
+
+function disableAllOptions() {
+    document.querySelectorAll(".options button").forEach(b => b.disabled = true);
+}
+
+// Show Correct Answer
+document.getElementById("showAnswerBtn").onclick = function() {
+    document.querySelectorAll(".options button").forEach(btn => {
+        if (btn.textContent === correctAnswer) {
+            btn.classList.add("correct"); // turn green
+        } else {
+            btn.disabled = true;
+        }
+    });
+    document.getElementById("nextBtn").style.display = "inline-block";
+    document.getElementById("showAnswerBtn").style.display = "none";
+};
+
+document.getElementById("nextBtn").onclick = function() {
+    currentIndex++;
+    loadQuestion();
+};
+
+// Load questions from CSV
+fetch(csvUrl)
+    .then(res => res.text())
+    .then(data => {
+        let rows = data.split("\n").map(r => r.split(","));
+        questions = rows.slice(1); // skip header
+        loadQuestion();
+    });
+
+loadTeams();
+</script>
+</body>
+</html>
